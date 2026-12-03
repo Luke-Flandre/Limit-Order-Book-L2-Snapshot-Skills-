@@ -1,0 +1,4 @@
+interface:
+  display_name: "Snapshot Building"
+  short_description: "Build snapshots from venue rules and diagnose differences"
+  default_prompt: "Use $snapshot-building to interpret the supplied venue rules and feed protocol, choose a reconstruction or matching method, build the requested snapshots, and diagnose differences with event evidence."

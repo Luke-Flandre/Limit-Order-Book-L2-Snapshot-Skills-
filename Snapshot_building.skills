@@ -1,0 +1,398 @@
+---
+name: snapshot-building
+description: "Build, review, and diagnose order-book snapshots from exchange rules and market-data protocols. Use for historical reconstruction, matching-engine simulation, auction handling, special order lifecycles, and evidence-based reconciliation across venues, products, and rule versions."
+metadata:
+  version: "1.0.0"
+---
+
+# Snapshot Building
+
+Turn the applicable exchange rules, observable market data, and requested output into a verifiable contract before implementing state transitions. Adapt to the venue and product. Do not assume a sampling interval, depth, trading schedule, price scale, positive prices, FIFO priority, storage format, or SDK.
+
+## Establish the task contract
+
+Read the supplied rules, feed specification, relevant implementation, and available validation evidence. Identify the exact source, executable, configuration, and saved output being discussed; historical reports do not establish current behavior.
+
+Determine the following from available material. Ask only for missing information that changes the result:
+
+- Venue, segment, product, instruments, historical period, rule versions, and trading mechanism.
+- Objective: reconstruct published depth, infer executable state, simulate matching, or reproduce a provider's publication convention.
+- Input granularity: order events, price-level updates, snapshots, executions, trade reports, market-state messages, and reference data; record completeness and visibility limits.
+- Output contract: cadence or event triggers, depth, fields, timestamp meaning, missing values, quality states, format, interfaces, and publication behavior.
+
+Continue independent work when information is missing. Do not replace an unknown rule with a familiar venue's convention. Identify the affected orders, fields, periods, and conclusions.
+
+## Apply the workflow
+
+### 1. Resolve rules and feed semantics
+
+Read [Rules and input contracts](#reference-references-rules-and-inputs). Build a rule applicability matrix and a field mapping. Record the scope, publication and effective times, expiry, source clauses, behavior, required inputs, implementation, and boundary tests.
+
+Keep four kinds of claims separate: official exchange rules, feed or SDK semantics, modeling assumptions, and provider display conventions. Only the first category establishes an exchange rule. Select rules by their actual effective interval, including exceptions and transition arrangements.
+
+### 2. Choose how quantities change
+
+| Objective and evidence | Method | Quantity-update contract |
+| --- | --- | --- |
+| Historical reconstruction with sufficient order events | Apply authoritative state updates in protocol order | Do not execute an additional match merely because displayed prices cross; distinguish execution updates from trade reports |
+| Matching-engine simulation | Apply rule-based admission, pricing, allocation, and lifecycle transitions | The simulator produces executions; define separately whether historical trades are validation evidence or external inputs |
+| Necessary prediction followed by confirmation | Track inferred executions and authoritative confirmations separately | Reconcile each order and execution leg; consume each quantity once and report unresolved conflicts |
+| Price-level updates or snapshot/trade aggregates | Reconstruct observable levels or sampled state | Do not invent order queues, hidden liquidity, or a unique execution path |
+
+Use the simplest method supported by the evidence. For quote-driven, RFQ, AMM, or other mechanisms, select the appropriate state model rather than forcing a central limit order book onto the task.
+
+For implementation, read [Reconstruction and matching](#reference-references-reconstruction-and-matching). Define order and session state transitions before choosing indexes, queues, ledgers, and output projections. Select FIFO, pro rata, hybrid priority, or auction logic from the applicable rules.
+
+### 3. Separate ledger state, eligibility, and display
+
+An order can have a known remaining quantity, uncertain eligibility, and a distinct displayed price or quantity. Preserve these dimensions separately. Rejection, dormancy, hidden liquidity, non-resting orders, and unknown state are different lifecycle conditions.
+
+Track the provenance of submitted, executable, protection, display, and execution prices. A model's exclusion decision is not an observed exchange rejection.
+
+Auction previews are read-only: they must not change remaining quantities, queue priority, or execution statistics. An indicative price and quantity are not completed trades. Historical reconstruction must not consume authoritative auction executions and then execute the same preview again.
+
+### 4. Define information cutoffs
+
+Specify the trading day, exchange event time, authoritative sequence, receive time, and snapshot availability time. Define whether anchors represent pre-event or post-event state, how equal timestamps are grouped, how idle periods advance, and how breaks, overnight sessions, halts, and finalization work.
+
+Causal output uses only information available at that point. Backfilled late events, end-of-stream finalization, or later trade confirmation require explicit availability and revision semantics. Diagnostic searches may inspect later events without changing the original causal output.
+
+### 5. Diagnose the first divergence
+
+Read [Diagnostics and validation](#reference-references-diagnostics-and-validation). Verify input, implementation, configuration, output identity, and baseline reproduction before attributing event-level differences. Align comparable records, locate the first divergent event, and follow order identities through state transitions.
+
+Use evidence levels such as observed, event-supported, candidate, and unexplained. A single matching field is insufficient when related quantities or amounts conflict. Preserve strict differences and coverage gaps; do not erase them by deleting unusual orders, shifting every timestamp, or loosening tolerances to fit.
+
+## Delivery requirements
+
+- Follow the receiving project's existing interfaces and dependencies. Introduce no private paths, repository conventions, or fixed runtime requirements.
+- Preserve raw-event provenance and auditable transitions. Use exact price and quantity representations; distinguish legal zero or negative values from missing-value encodings. Publish finite numbers or contract-defined missing values.
+- Validate applicable conservation identities, execution-leg coverage, eligibility changes, preview invariance, ordering, time boundaries, and duplicate processing.
+- For batch output, verify existing artifacts before expensive processing; write to staging and publish only after required checks pass.
+- Deliver the requested scope: rule and input contracts, implementation or findings, relevant tests, quality and difference reports, usage instructions, and concrete unresolved items. A review request does not imply permission to rewrite an engine.
+- Report static checks, synthetic tests, real dependency builds, real-data replay, reference reconciliation, and acceptance coverage separately. Do not present synthetic fixtures or old artifacts as current real-data evidence.
+
+## Use and maintain this skill
+
+Copy the complete `snapshot-building` directory to a supported skill location, or ask an AI to read this `SKILL.md` directly. A standalone `Snapshot_building.skills` text export can also be supplied directly; it does not register or install itself.
+
+Keep this directory as the maintained source. Read [Maintenance and portability](#reference-references-maintenance) when adapting the skill, regenerating the export, or sharing it with another user. The export helper uses only Python's standard library; using the skill itself requires no scripts or particular runtime.
+
+---
+
+<a id="reference-references-rules-and-inputs"></a>
+
+# Rules and Input Contracts
+
+Use this reference when adapting to a venue, processing a historical rule change, or resolving field semantics. Resolve clauses that affect the result; do not copy an entire rulebook into the implementation contract.
+
+## Rule evidence and effective scope
+
+Prefer official rules, amendments, product specifications, special notices, market-data protocols, and errata. Secondary material can locate a source but does not replace it. Preserve the source URL or document, version, clause or page, relevant wording, and retrieval date. Inspect the original page when extraction loses formulas, tables, or footnotes.
+
+A rule record can use a table, structured document, or configuration:
+
+```text
+rule_id / venue / segment / product / instrument_scope
+published_at / effective_from / effective_to / time_basis / timezone
+phase / condition / action / rounding / priority / exceptions
+official_source / clause / evidence_status
+required_inputs / implementation / boundary_tests
+```
+
+- Publication, effectiveness, document repeal, and continuation of a mechanism in a successor document are separate facts. Normalize to an interval such as `[effective_from, effective_to)` only after resolving the source's dates, trading-day basis, intraday times, and transitions.
+- Resolve precedence among general rules, product rules, exceptions, and temporary notices from their stated applicability. Preserve unresolved conflicts instead of inventing a universal precedence order.
+- Apply historical rules and historical instrument attributes. Current classifications, contract settings, or rulebooks must not silently overwrite past conditions.
+- Distinguish calendar dates, trading days, listing-day counts, overnight session ownership, time zones, and daylight-saving changes. A file name does not establish the trading day.
+- If public material omits allocation details, same-instant ordering, or hidden behavior, state what remains identifiable. Known constraints do not imply a uniquely known internal matching sequence.
+
+## Decisions the rules must support
+
+| Category | Implementation questions |
+| --- | --- |
+| Trading phases | Opening, continuous, closing, periodic auctions, after-hours, halts, and reopening; order entry, cancellation, carryover, and fixed or randomized transitions |
+| Price and quantity | Tick ladders and their effective dates, legal zero or negative prices, lot sizes, quantity bounds, contract multipliers, and currencies |
+| Admission and eligibility | Daily bounds, dynamic collars, volatility interruptions, protection prices, reference-price fallback, missing references, rejection, and deferred participation |
+| Continuous allocation | Price priority followed by time, size, pro rata, market-maker, or hybrid priority; minimum allocation, remainders, execution price, and self-trade prevention |
+| Uniform-price auctions | Candidate domain, participating liquidity, clearing constraints, executable volume, tie-breaking, reference prices, allocation, and no-trade outcomes |
+| Order lifecycle | Market-order variants, best-price orders, IOC/FOK/DAY/GTC/GTT, post-only, stop triggers, iceberg replenishment, and priority after modification |
+| Special mechanisms | Odd lots, reserve or hidden liquidity, pegging, combinations, implied matching, cross-book execution, and product-specific protections when relevant |
+| Exceptional dates | Listings, relistings, corporate actions, contract transitions, delistings, emergency measures, and explicit transitional rules |
+
+Distinguish not applicable, not implemented, rule unknown, and input missing. Absence of a daily limit does not prove absence of a dynamic collar. Empty limit fields do not establish an unlimited regime. Admission does not imply immediate participation or visibility.
+
+## Protocol semantics and recoverability
+
+Determine whether the input is market-by-order (MBO), market-by-price (MBP), fixed-depth snapshots, or trade aggregates, and whether all required events are present. Even MBO may omit hidden liquidity. Snapshots and trades alone generally admit multiple compatible order paths.
+
+Map each message type while preserving its raw fields:
+
+| Information | Semantics to resolve |
+| --- | --- |
+| Identity | Venue, instrument, session, channel, order identifiers, side, trade or execution identifiers, correction links, identifier reuse, and reset boundaries |
+| Operation | Add, increment, decrement, delete, replace, execute, trade report, clear, state transition, correction, trade bust, or recovery snapshot; delta versus absolute value |
+| Price and quantity | Scaling, precision, units, multipliers, and whether quantity means initial, executed, remaining, or currently displayed size |
+| Ordering | Scope of exchange and transport sequences, source order, event and receive times, retransmission, out-of-order delivery, and gaps |
+| Publication | Submitted, executable, protection, and display prices; hidden portions, indicative summaries, empty levels, sentinels, and cumulative-field definitions |
+| Recovery | Seed coverage sequence, increment handoff, gap detection, retransmission, resets, and verifiable resynchronization |
+
+Choose identity keys from the protocol's uniqueness guarantees. Neither a bare order number nor a fixed tuple of channel, order number, and side is universally correct. Execution messages may use a different identifier namespace.
+
+An execution update and a trade report can describe the same trade. Determine which changes the book and which changes statistics. Identical timestamps and price-size pairs are not sufficient duplicate evidence; the two execution legs are not duplicate messages either.
+
+Timestamp sorting cannot generally replace authoritative sequence order. Preserve partial ordering when streams lack a documented merge rule. Thread scheduling is not exchange ordering. Determine whether a backward timestamp is a permitted late report or an input anomaly.
+
+## Reference data and initial state
+
+- Record the source, valid period, and availability time of reference prices, calendars, instrument attributes, limits, and market-state messages. Preserve raw trading prices when transformations are required and document the mapping.
+- For causal use, exclude information that became available only after the snapshot. Revised metadata and final daily values can introduce look-ahead bias.
+- Do not infer a listing date from the first available replay file. Listing-day counts require adequate calendar coverage beyond a requested processing window.
+- A mid-session start requires a compatible order or level seed and a defined sequence handoff. Later increments do not prove the session began with an empty book.
+- Carry GTC orders, session references, and unresolved state across boundaries only as specified. Trading-day changes, sequence resets, and contract changes are distinct transitions.
+- Define missing, legal zero, sentinel values, unsupported fields, provider placeholders, and not-yet-observed states separately at field level.
+
+Before implementation, summarize the supported scope, required missing evidence, non-identifiable state, modeling assumptions, and affected outputs in a reviewable contract.
+
+---
+
+<a id="reference-references-reconstruction-and-matching"></a>
+
+# Reconstruction and Matching
+
+Use this reference for implementation or review after selecting historical reconstruction, simulation, or a defined hybrid. The following responsibilities do not require separate files or a particular software architecture.
+
+## State and processing model
+
+```text
+Raw messages + versioned rules and reference data
+  -> protocol decoding and identity/order checks
+  -> normalized events retaining source provenance
+  -> session state and admission/eligibility policies
+  -> order ledger, display projection, execution or confirmation
+  -> read-only snapshot projection
+  -> validation and staged publication
+```
+
+Each transition should identify the triggering event, rule, prior state, and resulting state. Do not combine price inference, eligibility changes, quantity reduction, and historical revisions without an audit trail.
+
+### Orders and quantities
+
+Maintain the state the input can support: identity and replacement chain, order type, remaining/displayed/hidden quantities, eligibility, price provenance, priority, and uncertainty reasons. Unobservable hidden quantity is unknown, not zero.
+
+Distinguish admitted and eligible, admitted but dormant, non-resting, model-excluded, eligibility-unknown, and terminated conditions. Visibility and execution eligibility are separate projections. Preserve a source order and subsequent authoritative updates even if the model predicts rejection; without a rejection acknowledgment, do not claim that the exchange rejected it.
+
+For an order with complete quantity semantics, reconcile a balance such as:
+
+```text
+Cumulative accepted quantity, including valid increases
+  + explicitly accounted restorations
+  = remaining + executed + canceled/expired + other terminal quantity
+```
+
+Adapt the accounting to corrections, trade busts, replacements, and absolute-size messages. Record reversible or replacement entries rather than adding an absolute value as a fresh order. If the source first publishes a residual, account separately for known earlier executions or the verified seed; do not fabricate an observed initial order. Validate only identifiable sub-ledgers when hidden quantity is unknown. Display, eligibility, and hidden classifications can overlap and must not be summed as disjoint buckets.
+
+Check both execution legs independently. Counting one trade and reducing two orders are different operations. Retain enough terminated identity/version state to recognize late messages and identifier reuse.
+
+### Ordering, duplicates, and missing links
+
+- Apply each order's transitions in the protocol's authoritative order. Deduplicate retransmissions using supported event identities. Define book-update and trade-statistic deduplication separately.
+- An execution or cancellation before its order may be valid encoding, cross-stream lateness, residual-only publication, or a gap. A bounded pending ledger is appropriate only with verifiable identity, quantity, sequence, and price constraints.
+- If the protocol publishes initial quantity 100 after an earlier execution of 40, the residual is 60. If it already publishes residual 60, do not deduct 40 again. Keep fixtures for both contracts.
+- Duplicate adds, over-cancellation, missing execution legs, gaps, and invalid corrections require explicit handling. Do not silently clamp quantities to zero or ignore the message. Resynchronize under the recovery protocol or mark the affected state uncertain.
+- Propagate uncertainty through actual dependencies. Preserve independently known quantities, but do not use an unknown price as a trusted collar reference or spread a corrupted state into later calculations.
+
+## Continuous matching
+
+Only simulation or an explicitly defined hybrid generates executions from incoming orders. Historical reconstruction consumes the protocol's authoritative state updates. A trade report that does not update the book must not reduce quantities again.
+
+1. Select the applicable session, product, and order-type policies; determine admission, rejection, dormancy, triggering, or suspension.
+2. Construct the eligible executable set, apply price/protection constraints, and allocate under the documented priority rules.
+3. Determine execution prices, quantities, residual disposition, and queue changes; update the ledger and statistics once.
+4. For repricing, activation, and replenishment, specify whether references use pre-event or post-event state, whether transitions are batched or cascading, and which priority survives. Undisclosed engine ordering remains an assumption or an identifiability limit.
+
+Use FIFO only when specified. Pro rata also needs allocation units, rounding, remainder order, and priority buckets. Iceberg replenishment needs a priority-reset rule. FOK feasibility, post-only handling, and self-trade prevention may change the executable set.
+
+Handle market, protected market, own-best, opposite-best, pegged, and conditional orders by their actual lifecycle. Prices may freeze on admission or continuously reprice; residuals may cancel, rest, or convert. Submitted, executable, display, protection, and trade prices need not coincide. Hidden, combination, implied, or cross-book matching needs sufficient inputs and its own mechanism.
+
+A crossed or locked displayed book is a diagnostic trigger. Check phase, eligibility, display semantics, ordering, and executions before deciding that it is inconsistent. Do not remove the crossing by inventing a trade or deleting a side.
+
+## Uniform-price auctions
+
+For an ordinary two-sided, single-price auction, let B(p) and S(p) be eligible buy and sell quantities executable at candidate p. The basic matched quantity is `Q(p) = min(B(p), S(p))`. Use a different feasible-set formulation when the product has additional constraints.
+
+Implement these decisions separately:
+
+- Candidate domain: valid ticks, admission and execution bounds, and whether prices without resting orders are possible. Existing order prices alone may omit a valid clearing price.
+- Clearing constraints: which better-priced orders must fill, which at-price side must clear, and any additional conditions. Maximizing the bare Q(p) is not always sufficient.
+- Tie-breaking: exact definitions and order of executable volume, imbalance, unmatched quantity, reference distance, intervals or midpoints, and rounding.
+- Allocation: price and subsequent priority, market-order treatment, hidden liquidity, self-trade prevention, and incomplete allocation.
+- Exceptional outcomes: no trade, one-sided state, missing references, uncertain participants, halts, and delayed execution messages.
+
+A pure `preview(state)` returns price, matched quantity, allocation, and imbalance without changing orders, queue priority, or statistics. Repeated previews of the same state agree. A simulated `execute(decision)` commits at most once against the matching state version.
+
+In historical reconstruction, authoritative execution updates drive actual auction reductions. Indicative output is a display or validation projection. If only final aggregate execution is available and allocation must be inferred, label the inference and its limits; do not later consume the same quantities again from real execution updates.
+
+An indicative summary can reuse depth-shaped fields without representing ordinary price levels. Define that schema explicitly; equal displayed bid and ask values do not prove that underlying orders have already traded.
+
+## Special-state decisions
+
+| Condition | Required distinction |
+| --- | --- |
+| Daily bounds and dynamic collars | Compute separately; document intersection, reference fallback, equality, tick rounding, and missing references |
+| Deferred eligibility | Separate rejection, admitted dormancy, and temporarily ineligible orders; phase changes do not automatically revive exclusions or unknown state |
+| Halts and reopening | Prefer authoritative state messages; determine order retention, cancellation, new auctions, and restoration under applicable rules |
+| Random endings and overnight sessions | Use the documented trigger and trading-day basis rather than fixed local clock constants |
+| Exceptional instruments or dates | Use valid reference data and calendar coverage; absent limits do not establish an unlimited regime |
+| Invalid values and sentinels | Verify exact encoding, field, message type, and scope; legal negative prices are not missing values |
+| Gaps and recovery | Track the affected interval and sequence handoff; preserve uncertainty until a compatible recovery state is verified |
+| Corrections and trade busts | Link the original event and apply explicit inverse/replacement entries; do not invent restored priority or hidden state |
+
+## Sampling, arithmetic, and performance
+
+- Use exact integer, fixed-point, or decimal representations supporting signed prices, tick ladders, fractional quantities, and multipliers. Check overflow, division, and rounding order. Publication rounding must not change internal state or future decisions.
+- Define anchor endpoints, timestamp grouping, idle advancement, closed-session sampling, and watermarks. End of input does not prove that a missing closing execution occurred.
+- For late data, define discard, revision, or recomputation behavior with availability time and versioning. Retrospectively finalized output must disclose that it was unavailable online at its historical label.
+- Prefer order indexes, ordered price levels, and only the required queues. Invalidate eligibility and auction caches by relevant state changes. Avoid rescanning all events for each anchor.
+- Partition parallel work only where state is independent, preserving authoritative order within each domain. Use bounded buffering or spooling for large markets; reducing selected output instruments may not reduce decoder workload.
+
+---
+
+<a id="reference-references-diagnostics-and-validation"></a>
+
+# Diagnostics and Validation
+
+Use this reference for reconciliation, anomaly attribution, repair verification, and publication. Internal conservation, artifact integrity, and agreement with a reference are separate acceptance gates.
+
+## Verify evidence identity
+
+Record the relevant source, rules, mappings, executable, dependencies, input partitions/fingerprints, configuration, reference data, seed state, output schema, and completion evidence. Names and modification times locate artifacts but do not prove content or deployment identity.
+
+Reproduce the saved baseline with compatible inputs, initialization, rules, and output logic before claiming event-level attribution. If reproduction fails, investigate implementation, configuration, input, or replay differences first. Static observations about saved data remain valid within their scope, but they do not establish its event-level cause.
+
+When comparing two data paths, compare coverage, event counts, and ordered field fingerprints, then inspect mismatches. A shared SDK name or identical event count alone does not prove equal inputs.
+
+## Align and locate
+
+1. Establish coverage: trading day, instrument, phase, exact labels, time zone, duplicate keys, missing rows, and applicable fields. Detect duplicates before filters can hide them. Non-unique alignment is a coverage problem, not an opportunity to choose the most favorable row.
+2. Fix the comparison contract: units, field definitions, documented rounding, tolerances, and sentinel mappings. Compare price, size, amount, count, and quality separately. Distinguish missing, zero, unsupported, and not applicable.
+3. Find the first divergence from the last consistent checkpoint. Retain a bounded event window and state summaries. Prefix bisection is valid only when its predicate supports it; intermittent agreement is not monotonic divergence.
+4. Trace contributing orders, identities, types, prices, quantities, priority, executions, eligibility, display state, and pending entries.
+5. Test the mechanism with controlled alternatives. Change one mechanism where possible; disclose when combined changes prevent individual attribution.
+
+| Observation | Investigate first | Insufficient evidence |
+| --- | --- | --- |
+| Cumulative trade fields jump | Execution/report double counting, deduplication, cutoffs, corrections | One matching volume |
+| Missing or excess residual | Execution-before-order, quantity semantics, replacement, identity reuse | Aggregate conservation despite missing legs |
+| Crossed or locked book | Phase, eligibility, display semantics, ordering, actual execution | Numerical matchability alone |
+| Differences cluster by period or product | Effective rules, exceptions, historical attributes | Coincidence with a rule-change date |
+| Auction price or imbalance differs | Participants, candidate domain, tie-breaks, references, double execution | Maximum bare Q(p) or one matching anchor |
+| Similar prices, equal quantities | Tick/precision, intermediate rounding, weighted-price definitions | Rounded equality proving equal order sets |
+| Same price at another level | Ranking, missing levels, special display conventions, indicative summaries | Comparing order counts at different prices |
+| Missing side or extreme value | Uncertainty propagation, sentinels, reference data, legal bounds | Fewer differences after deleting unusual orders |
+| Broad timing offset | Event/receive labels, anchor endpoints, grouping, publication latency | A better fit after a global time shift |
+
+A bounded diagnostic search may test earlier or later states against a reference. Do not cross unrelated phases, resets, breaks, or gaps without justification. Record event identity, sequence, group size, actual time offset, and search scope. A later matching state supports cutoff compatibility, not permission to backfill future information into causal output.
+
+## Evidence levels
+
+- `observed`: directly checkable raw messages, saved values, or quality states.
+- `event_supported`: baseline reproduction and applicable ordering, conservation, and execution-coverage gates pass; identified events jointly reconcile relevant fields and connect to the applicable rules. This supports an explanation, not a uniquely proven provider implementation.
+- `candidate`: a value, state, timing, or rounding pattern is compatible, but joint reconciliation, identity, baseline, or identifiability remains incomplete.
+- `unexplained`: available material does not reconcile the difference. Preserve it, required evidence, and excluded explanations.
+
+Joint reconciliation covers fields the hypothesis could affect, such as trade count/volume/value or same-side quantity, weighted amount/price, and levels. Downgrade the explanation if another dependent field conflicts or remains unidentifiable.
+
+A counterfactual that removes a discrepancy by reordering events or changing display prices needs checks for new discrepancies, rule consistency, and alternative explanations. It is not automatically a production fix. Do not generalize one provider's example to all venues or periods.
+
+Report strict differences, coverage gaps, supported explanations, candidates, and unexplained items with explicit denominators. Explain overlapping causes rather than adding them into a misleading explanation rate. Sample agreement does not establish complete coverage.
+
+## Verification levels and useful cases
+
+| Level | Supported claim |
+| --- | --- |
+| Static or structural checks | Interfaces, mappings, schemas, branches, and references were inspected |
+| Synthetic or unit tests | Specified arithmetic and transitions hold under stated fixture assumptions |
+| Real dependency build | Compatibility with the actual API/ABI and build configuration |
+| Real-data replay | Observed execution, audits, and resource behavior for identified inputs |
+| Independent reconciliation | Agreement within identified coverage, fields, and tolerances |
+| Scoped acceptance | Explicitly enumerated instruments, dates, rules, and special states were covered |
+
+Select tests for the mechanisms being changed:
+
+- Hand-checkable add, allocate, partial fill, cancel, replace, and queue cases; execution/report double-counting counterexamples.
+- Initial-size versus residual-size publication, missing links, retransmission, gaps, resets, and recovery handoff.
+- Rule-effectiveness boundaries, equality at limits, adjacent ticks, collar rounding, missing references, and valid signed-price cases.
+- Auction no-trade, one-sided, tie, and unoccupied-price candidates; repeated previews preserve state and actual execution happens once.
+- Dormancy, eligibility changes, non-resting orders, halts/reopening, overnight carryover, and seed completeness.
+- Deterministic replay and serialization round trips; output rounding leaves internal decisions unchanged.
+
+Expected results should come from hand calculations, independent small oracles, official examples, or justified reference comparisons. Reusing production logic helps reproduce a saved baseline but is not an independent correctness oracle.
+
+## Batch completion and publication
+
+Preserve the receiving application's existing contract. When implementing safe batch publication:
+
+1. Check each target early, before large-input loading, replay, expensive allocation, or staging creation. Compatibility checks may first read required identities or digests; make that cost explicit.
+2. Only a definite not-found result means first generation. Permission, I/O, corruption, and incompatible versions are distinct failures. Skip only after all required outputs, completion evidence, schema, input/rule/configuration identity, and integrity checks pass.
+3. Write data and audit evidence in staging. Verify coordinates, row counts, duplicate keys, conservation, execution coverage, numerical/missing-value rules, and a file manifest before publishing. Use the storage system's atomic or conditional publication mechanism; a competing target must not be overwritten.
+4. Treat multiple outputs as one completion contract. Restore compatible carryover state when skipping a partition in a sequential run.
+5. Preserve incompatible artifacts and useful failure evidence. Rebuild into a new versioned destination or follow the user's explicit replacement scope. Distinguish normal end of input, runtime failure, and completed comparison with differences.
+
+Report only checks actually performed and their coverage. State concrete missing inputs or runtime capabilities, and give the next runnable verification step when work remains.
+
+---
+
+<a id="reference-references-maintenance"></a>
+
+# Maintenance and Portability
+
+Read this reference when sharing or changing the skill. All instructions and references are self-contained; venue rules, feed files, and implementation artifacts are supplied separately for each task.
+
+## Use without a repository dependency
+
+- Keep the complete `snapshot-building` folder together. Place it in a skill location supported by the receiving agent, or explicitly ask the agent to read `SKILL.md` and its relevant references.
+- Alternatively, provide the standalone `Snapshot_building.skills` text export to the agent. It contains all linked reference text and can be read without running a script. It is a document, not an installer.
+- Supply the task's venue/product/date scope, official rules, protocol, input examples, and output requirements. No fixed exchange, platform, SDK, directory layout, or private history is required.
+
+Example request:
+
+```text
+Use $snapshot-building to reconstruct snapshots for the specified venue and
+historical period from the supplied feed specification and rules. First state
+the recoverable scope and quantity-update contract, then implement the requested
+cadence and depth and diagnose discrepancies with auditable event evidence.
+```
+
+## Edit the source and regenerate
+
+`SKILL.md`, `references/`, and `agents/openai.yaml` are maintained sources. The sibling `Snapshot_building.skills` file is generated; do not maintain a second independent copy of its instructions.
+
+- Keep shared decisions in `SKILL.md` and conditional detail in focused references. Link each reference directly from `SKILL.md` so it is discoverable and included in exports.
+- Keep official rules and venue-specific configurations in the receiving task's materials. A universal workflow must not acquire a particular user's cases, paths, saved results, rule dates, or API assumptions.
+- Keep interface metadata in English and consistent with the skill name and purpose. Preserve unrelated invocation settings when editing it.
+- Increment `metadata.version` when changing the instructions' behavior; record implementation and rule versions separately in each task's evidence.
+
+From the skill folder, with Python 3.10 or later:
+
+```bash
+python scripts/export_skill.py
+python scripts/export_skill.py --check
+python scripts/test_export_skill.py
+```
+
+The helper has no third-party dependencies and resolves paths from its own location, so the current working directory does not matter. Its default destination is `Snapshot_building.skills` beside the skill folder. Use `--output destination.skills` for another location; use the same destination with `--check`. Check mode verifies structure and exact export freshness without writing. The tests use temporary fixtures and do not modify maintained instructions.
+
+## Verify a substantive change
+
+Check frontmatter and metadata, relative links, complete reference inclusion, and exported content. If the receiving environment offers a skill-schema validator, run it as an additional check; it is not required by the exporter.
+
+For behavior changes, give another reader or agent raw fictional rules and events, without supplying the intended answer. Compare its actual decisions with hand calculations and check at least the affected mechanisms. Useful cases include:
+
+- Pro rata with a quantity increment and a valid negative price; distinguish allocation from FIFO.
+- An execution before an order, with separate initial-quantity and residual-quantity protocols; consume each execution once.
+- A rule change keyed to trading day during an overnight session; select by effectiveness rather than publication or local date.
+- An auction whose valid clearing price has no resting order; preview repeatedly without changing the ledger.
+- A reference matching one later field while other fields conflict; retain a candidate or unexplained classification and preserve causal availability.
+- Price-level-only input or a sequence gap; limit reconstruction claims to observable state and verified recovery coverage.
+
+Label these as synthetic instruction checks. Passing them does not establish a real exchange implementation, dependency build, or market-data acceptance result.
